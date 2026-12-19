@@ -26,6 +26,7 @@
   .btn { appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--text);
     border-radius: 10px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
   .btn:active { opacity: .7; }
+  .lang { width: auto; max-width: 9.5em; padding: 7px 8px; font-size: 13px; border-radius: 10px; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #062a1f; font-weight: 600; }
   .btn.danger { color: var(--danger); }
   main { padding: 12px 12px calc(env(safe-area-inset-bottom) + 24px); max-width: 640px; margin: 0 auto; }
@@ -74,42 +75,71 @@
 <body>
 <header>
   <h1>DEX Tabs</h1>
+  <select class="lang" id="langSel" aria-label="Language"></select>
   <button class="btn" id="editBtn" type="button">編集</button>
 </header>
 <main id="main">
   <div class="notice" id="notice"></div>
   <ul id="list"></ul>
   <div class="editbar">
-    <button class="btn primary" id="addBtn" type="button">＋ DEXを追加</button>
-    <button class="btn danger" id="resetBtn" type="button">初期の並びに戻す</button>
+    <button class="btn primary" id="addBtn" type="button" data-i18n="add">＋ DEXを追加</button>
+    <button class="btn danger" id="resetBtn" type="button" data-i18n="reset">初期の並びに戻す</button>
   </div>
-  <footer>タップするとそのDEXに移動します。戻るときはブラウザの「戻る」で。<br>開く前に、下に表示されるドメインが正しいか確かめてください。</footer>
+  <footer><span data-i18n="footer1"></span><br><span data-i18n="footer2"></span></footer>
 </main>
 
 <dialog id="addDlg">
   <form method="dialog" id="addForm" novalidate>
-    <h2>DEXを追加</h2>
-    <label for="fName">名前</label>
-    <input id="fName" maxlength="30" autocomplete="off" placeholder="例: Orca">
-    <label for="fUrl">URL（https のみ）</label>
-    <input id="fUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例: https://www.orca.so">
-    <label for="fChain">チェーン（任意）</label>
-    <input id="fChain" maxlength="16" autocomplete="off" placeholder="例: Solana">
+    <h2 data-i18n="addTitle">DEXを追加</h2>
+    <label for="fName" data-i18n="name">名前</label>
+    <input id="fName" maxlength="30" autocomplete="off" data-i18n-ph="namePh">
+    <label for="fUrl" data-i18n="url">URL（https のみ）</label>
+    <input id="fUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-ph="urlPh">
+    <label for="fChain" data-i18n="chain">チェーン（任意）</label>
+    <input id="fChain" maxlength="16" autocomplete="off" data-i18n-ph="chainPh">
     <div class="err" id="fErr"></div>
     <div class="row">
-      <button class="btn" value="cancel" type="button" id="cancelBtn">キャンセル</button>
-      <button class="btn primary" type="submit" id="saveBtn">追加</button>
+      <button class="btn" value="cancel" type="button" id="cancelBtn" data-i18n="cancel">キャンセル</button>
+      <button class="btn primary" type="submit" id="saveBtn" data-i18n="save">追加</button>
     </div>
   </form>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="i18n.js"></script>
 <script>
 (() => {
   "use strict";
   const KEY = "dextabs.v1";
   const LAST = "dextabs.last";
+  const LANG = "dextabs.lang";
+  const I18N = window.DEX_I18N;
+  const CODES = I18N.LANGS.map((l) => l[0]);
+  let lang = pickLang();
+
+  function pickLang() {
+    let saved = null;
+    try { saved = localStorage.getItem(LANG); } catch {}
+    if (CODES.includes(saved)) return saved;
+    for (const raw of navigator.languages || [navigator.language || ""]) {
+      const l = String(raw).toLowerCase();
+      if (l.startsWith("zh")) return /tw|hk|mo|hant/.test(l) ? "zh-TW" : "zh-CN";
+      const base = l.split("-")[0];
+      if (CODES.includes(base)) return base;
+    }
+    return "en";
+  }
+  function t(key, name) {
+    const s = (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+    return name == null ? s : s.replace("{n}", name);
+  }
+  const t_ = t; // used where a loop variable named t shadows t()
+  function applyStatic() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = t(e.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-ph]").forEach((e) => { e.placeholder = t(e.dataset.i18nPh); });
+  }
   const DEFAULTS = [
     { name: "Jupiter",     url: "https://jup.ag",               chain: "Solana" },
     { name: "Raydium",     url: "https://raydium.io/swap/",     chain: "Solana" },
@@ -173,7 +203,7 @@
 
   function render() {
     main.classList.toggle("editing", editing);
-    $("editBtn").textContent = editing ? "完了" : "編集";
+    $("editBtn").textContent = editing ? t("done") : t("edit");
     const last = localStorage.getItem(LAST);
     list.replaceChildren();
     tabs.forEach((t, i) => {
@@ -197,13 +227,13 @@
 
       const tools = el("div", "tools");
       const up = el("button", "icon", "↑"); up.type = "button"; up.disabled = i === 0;
-      up.setAttribute("aria-label", t.name + " を上へ");
+      up.setAttribute("aria-label", t_("up", t.name));
       up.onclick = () => move(i, -1);
       const dn = el("button", "icon", "↓"); dn.type = "button"; dn.disabled = i === tabs.length - 1;
-      dn.setAttribute("aria-label", t.name + " を下へ");
+      dn.setAttribute("aria-label", t_("down", t.name));
       dn.onclick = () => move(i, 1);
       const del = el("button", "icon del", "✕"); del.type = "button";
-      del.setAttribute("aria-label", t.name + " を削除");
+      del.setAttribute("aria-label", t_("del", t.name));
       del.onclick = () => remove(i);
       tools.append(up, dn, del);
 
@@ -220,8 +250,8 @@
     list.children[j]?.querySelector(d < 0 ? ".icon" : ".icon:nth-child(2)")?.focus();
   }
   function remove(i) {
-    if (tabs.length <= 1) { toast("最後の1つは削除できません"); return; }
-    if (!confirm(tabs[i].name + " を削除しますか？")) return;
+    if (tabs.length <= 1) { toast(t("lastOne")); return; }
+    if (!confirm(t("delConfirm", tabs[i].name))) return;
     tabs.splice(i, 1); save(); render();
   }
 
@@ -233,8 +263,8 @@
 
   $("editBtn").onclick = () => { editing = !editing; render(); };
   $("resetBtn").onclick = () => {
-    if (!confirm("追加したDEXも消えて、初期の9つに戻ります。よろしいですか？")) return;
-    tabs = withIds(DEFAULTS); save(); render(); toast("初期の並びに戻しました");
+    if (!confirm(t("resetConfirm"))) return;
+    tabs = withIds(DEFAULTS); save(); render(); toast(t("resetDone"));
   };
 
   const dlg = $("addDlg");
@@ -247,26 +277,38 @@
     ev.preventDefault();
     const name = $("fName").value.trim();
     const url = safeUrl($("fUrl").value);
-    if (!name) { $("fErr").textContent = "名前を入れてください"; return; }
-    if (!url) { $("fErr").textContent = "https:// で始まる正しいURLを入れてください"; return; }
+    if (!name) { $("fErr").textContent = t("errName"); return; }
+    if (!url) { $("fErr").textContent = t("errUrl"); return; }
     tabs.push({ id: uid(), name: name.slice(0, 30), url, chain: $("fChain").value.trim().slice(0, 16) });
     save(); dlg.close(); render();
     list.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    toast(name + " を追加しました");
+    toast(t("added", name));
   });
 
   function walletNotice() {
     const n = $("notice");
     const inBitget = !!(window.bitkeep || window.ethereum?.isBitKeep || window.ethereum?.isBitgetWallet);
     if (inBitget) {
-      n.textContent = "Bitget Wallet 内で開いています。DEXでそのままウォレットを接続できます。";
+      n.textContent = t("inBitget");
       n.className = "notice ok";
     } else {
-      n.textContent = "Bitget Wallet の Dapps ブラウザで開くと、各DEXでウォレットをそのまま使えます。";
+      n.textContent = t("notBitget");
       n.className = "notice";
     }
   }
 
+  const sel = $("langSel");
+  for (const [code, label] of I18N.LANGS) {
+    const o = document.createElement("option"); o.value = code; o.textContent = label; sel.append(o);
+  }
+  sel.value = lang;
+  sel.onchange = () => {
+    lang = CODES.includes(sel.value) ? sel.value : "en";
+    try { localStorage.setItem(LANG, lang); } catch {}
+    applyStatic(); render(); walletNotice();
+  };
+
+  applyStatic();
   render();
   walletNotice();
   // Wallet providers can be injected slightly after load.
