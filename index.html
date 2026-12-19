@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f1115">
+<title>DEX Tabs</title>
+<meta name="description" content="現物の取引量が多いDEXをまとめて開けるランチャー。並び替え・追加できます。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    --bg: #0f1115; --panel: #181b22; --line: #262a33; --text: #e8eaf0;
+    --sub: #8b91a0; --accent: #3bd6a6; --warn: #f2b84b; --danger: #f2655b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg);
+    padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: .02em; }
+  .btn { appearance: none; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    border-radius: 10px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .btn:active { opacity: .7; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #062a1f; font-weight: 600; }
+  .btn.danger { color: var(--danger); }
+  main { padding: 12px 12px calc(env(safe-area-inset-bottom) + 24px); max-width: 640px; margin: 0 auto; }
+  .notice { font-size: 13px; color: var(--sub); padding: 4px 4px 12px; }
+  .notice.ok { color: var(--accent); }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  li { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; display: flex; align-items: center; }
+  li.last { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .open { flex: 1; display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-width: 0;
+    color: inherit; text-decoration: none; }
+  .avatar { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center;
+    font-weight: 700; font-size: 17px; color: #fff; }
+  .meta { min-width: 0; flex: 1; }
+  .name { font-weight: 600; font-size: 16px; display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chain { font-size: 11px; font-weight: 500; color: var(--sub); border: 1px solid var(--line);
+    border-radius: 6px; padding: 0 6px; white-space: nowrap; flex: none; }
+  .host { font-size: 12.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .arrow { color: var(--sub); font-size: 20px; padding-left: 4px; }
+  .tools { display: none; gap: 4px; padding-right: 8px; }
+  .editing .tools { display: flex; }
+  .editing .arrow { display: none; }
+  .icon { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: transparent;
+    color: var(--text); font-size: 16px; cursor: pointer; }
+  .icon:disabled { opacity: .25; }
+  .icon.del { color: var(--danger); }
+  .editbar { display: none; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .editing .editbar { display: flex; }
+  .editbar .btn { flex: 1; }
+  footer { color: var(--sub); font-size: 12px; text-align: center; padding: 24px 12px 8px; }
+  dialog { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 16px;
+    width: min(92vw, 420px); padding: 18px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h2 { font-size: 17px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--sub); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit; }
+  .err { color: var(--danger); font-size: 13px; min-height: 1.4em; margin-top: 6px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%);
+    background: #2a2f3a; color: var(--text); padding: 10px 16px; border-radius: 10px; font-size: 14px;
+    opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DEX Tabs</h1>
+  <button class="btn" id="editBtn" type="button">編集</button>
+</header>
+<main id="main">
+  <div class="notice" id="notice"></div>
+  <ul id="list"></ul>
+  <div class="editbar">
+    <button class="btn primary" id="addBtn" type="button">＋ DEXを追加</button>
+    <button class="btn danger" id="resetBtn" type="button">初期の並びに戻す</button>
+  </div>
+  <footer>タップするとそのDEXに移動します。戻るときはブラウザの「戻る」で。<br>開く前に、下に表示されるドメインが正しいか確かめてください。</footer>
+</main>
+
+<dialog id="addDlg">
+  <form method="dialog" id="addForm" novalidate>
+    <h2>DEXを追加</h2>
+    <label for="fName">名前</label>
+    <input id="fName" maxlength="30" autocomplete="off" placeholder="例: Orca">
+    <label for="fUrl">URL（https のみ）</label>
+    <input id="fUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例: https://www.orca.so">
+    <label for="fChain">チェーン（任意）</label>
+    <input id="fChain" maxlength="16" autocomplete="off" placeholder="例: Solana">
+    <div class="err" id="fErr"></div>
+    <div class="row">
+      <button class="btn" value="cancel" type="button" id="cancelBtn">キャンセル</button>
+      <button class="btn primary" type="submit" id="saveBtn">追加</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  "use strict";
+  const KEY = "dextabs.v1";
+  const LAST = "dextabs.last";
+  const DEFAULTS = [
+    { name: "Jupiter",     url: "https://jup.ag",               chain: "Solana" },
+    { name: "Raydium",     url: "https://raydium.io/swap/",     chain: "Solana" },
+    { name: "Meteora",     url: "https://app.meteora.ag",       chain: "Solana" },
+    { name: "Orca",        url: "https://www.orca.so",          chain: "Solana" },
+    { name: "Uniswap",     url: "https://app.uniswap.org",      chain: "EVM" },
+    { name: "PancakeSwap", url: "https://pancakeswap.finance",  chain: "BNB" },
+    { name: "Aerodrome",   url: "https://aerodrome.finance",    chain: "Base" },
+    { name: "KyberSwap",   url: "https://kyberswap.com",        chain: "EVM" },
+    { name: "1inch",       url: "https://app.1inch.io",         chain: "EVM" },
+  ];
+  const COLORS = ["#7c5cff","#2f80ed","#e0559b","#f2994a","#27ae60","#eb5757","#00a3a3","#9b51e0","#d4a017"];
+
+  const $ = (id) => document.getElementById(id);
+  const list = $("list"), main = $("main");
+  let editing = false;
+  let tabs = load();
+
+  function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+  function withIds(arr) { return arr.map((t) => ({ id: uid(), ...t })); }
+
+  function safeUrl(raw) {
+    let s = String(raw || "").trim();
+    if (!s) return null;
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = "https://" + s;
+    let u;
+    try { u = new URL(s); } catch { return null; }
+    if (u.protocol !== "https:" || !u.hostname || !u.hostname.includes(".")) return null;
+    if (u.username || u.password) return null;
+    return u.href;
+  }
+
+  function load() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY));
+      if (Array.isArray(raw)) {
+        const ok = raw.filter((t) => t && typeof t.name === "string" && safeUrl(t.url))
+          .map((t) => ({ id: String(t.id || uid()), name: t.name.slice(0, 30), url: safeUrl(t.url),
+            chain: typeof t.chain === "string" ? t.chain.slice(0, 16) : "" }));
+        if (ok.length) return ok;
+      }
+    } catch {}
+    return withIds(DEFAULTS);
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(tabs)); } catch {}
+  }
+
+  function colorFor(name) {
+    let h = 0;
+    for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    return COLORS[h % COLORS.length];
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function render() {
+    main.classList.toggle("editing", editing);
+    $("editBtn").textContent = editing ? "完了" : "編集";
+    const last = localStorage.getItem(LAST);
+    list.replaceChildren();
+    tabs.forEach((t, i) => {
+      const li = el("li");
+      if (t.id === last && !editing) li.classList.add("last");
+
+      const a = el("a", "open");
+      a.href = t.url;
+      a.rel = "noreferrer";
+      a.addEventListener("click", (ev) => {
+        if (editing) { ev.preventDefault(); return; }
+        try { localStorage.setItem(LAST, t.id); } catch {}
+      });
+      const av = el("div", "avatar", (t.name.trim()[0] || "?").toUpperCase());
+      av.style.background = colorFor(t.name);
+      const meta = el("div", "meta");
+      const nm = el("div", "name"); nm.append(el("span", null, t.name));
+      if (t.chain) nm.append(el("span", "chain", t.chain));
+      meta.append(nm, el("div", "host", new URL(t.url).host));
+      a.append(av, meta, el("span", "arrow", "›"));
+
+      const tools = el("div", "tools");
+      const up = el("button", "icon", "↑"); up.type = "button"; up.disabled = i === 0;
+      up.setAttribute("aria-label", t.name + " を上へ");
+      up.onclick = () => move(i, -1);
+      const dn = el("button", "icon", "↓"); dn.type = "button"; dn.disabled = i === tabs.length - 1;
+      dn.setAttribute("aria-label", t.name + " を下へ");
+      dn.onclick = () => move(i, 1);
+      const del = el("button", "icon del", "✕"); del.type = "button";
+      del.setAttribute("aria-label", t.name + " を削除");
+      del.onclick = () => remove(i);
+      tools.append(up, dn, del);
+
+      li.append(a, tools);
+      list.append(li);
+    });
+  }
+
+  function move(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= tabs.length) return;
+    tabs.splice(j, 0, tabs.splice(i, 1)[0]);
+    save(); render();
+    list.children[j]?.querySelector(d < 0 ? ".icon" : ".icon:nth-child(2)")?.focus();
+  }
+  function remove(i) {
+    if (tabs.length <= 1) { toast("最後の1つは削除できません"); return; }
+    if (!confirm(tabs[i].name + " を削除しますか？")) return;
+    tabs.splice(i, 1); save(); render();
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  $("editBtn").onclick = () => { editing = !editing; render(); };
+  $("resetBtn").onclick = () => {
+    if (!confirm("追加したDEXも消えて、初期の9つに戻ります。よろしいですか？")) return;
+    tabs = withIds(DEFAULTS); save(); render(); toast("初期の並びに戻しました");
+  };
+
+  const dlg = $("addDlg");
+  $("addBtn").onclick = () => {
+    $("fName").value = ""; $("fUrl").value = ""; $("fChain").value = ""; $("fErr").textContent = "";
+    dlg.showModal(); $("fName").focus();
+  };
+  $("cancelBtn").onclick = () => dlg.close();
+  $("addForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const name = $("fName").value.trim();
+    const url = safeUrl($("fUrl").value);
+    if (!name) { $("fErr").textContent = "名前を入れてください"; return; }
+    if (!url) { $("fErr").textContent = "https:// で始まる正しいURLを入れてください"; return; }
+    tabs.push({ id: uid(), name: name.slice(0, 30), url, chain: $("fChain").value.trim().slice(0, 16) });
+    save(); dlg.close(); render();
+    list.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    toast(name + " を追加しました");
+  });
+
+  function walletNotice() {
+    const n = $("notice");
+    const inBitget = !!(window.bitkeep || window.ethereum?.isBitKeep || window.ethereum?.isBitgetWallet);
+    if (inBitget) {
+      n.textContent = "Bitget Wallet 内で開いています。DEXでそのままウォレットを接続できます。";
+      n.className = "notice ok";
+    } else {
+      n.textContent = "Bitget Wallet の Dapps ブラウザで開くと、各DEXでウォレットをそのまま使えます。";
+      n.className = "notice";
+    }
+  }
+
+  render();
+  walletNotice();
+  // Wallet providers can be injected slightly after load.
+  setTimeout(walletNotice, 800);
+  window.addEventListener("pageshow", render);
+  window.addEventListener("storage", (e) => { if (e.key === KEY) { tabs = load(); render(); } });
+})();
+</script>
+</body>
+</html>
